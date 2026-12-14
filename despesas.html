@@ -311,11 +311,26 @@ async function init(){
 }
 
 async function afterLogin(){
-  const { data: prof } = await supa.from("profiles").select("*").eq("id",authUser.id).maybeSingle();
+  // Se a busca do perfil falhar (ex: queda rápida de internet), NÃO podemos
+  // assumir que a pessoa ainda não pagou — isso mandava quem já pagou para a
+  // tela do Pix ao atualizar a página. (O supabase-js já tenta de novo sozinho
+  // em falhas de rede.) Se continuar falhando, mostramos um aviso de conexão
+  // em vez da tela de pagamento.
+  const { data: prof, error: profErr } = await supa.from("profiles").select("*").eq("id",authUser.id).maybeSingle();
+  if(profErr){ renderConnectionError(); return; }
   profile = prof;
   renderProfileMenu(profile);
   if(profile && profile.activated){ await loadData(); renderDashboard(); }
   else renderPlan();
+}
+
+function renderConnectionError(){
+  app().innerHTML = `<div class="card" style="max-width:400px;margin:20px auto 0;text-align:center">
+    <h2 class="serif" style="font-style:normal;color:var(--text);font-size:20px;margin-top:0">Sem conexão</h2>
+    <p class="muted" style="margin-top:0">Não foi possível conectar ao servidor agora. Verifique sua internet e tente novamente.</p>
+    <button class="btn" id="retryConn" style="width:100%">Tentar novamente</button>
+  </div>`;
+  document.getElementById("retryConn").onclick = ()=> init();
 }
 
 async function loadData(){
@@ -334,7 +349,12 @@ function translateAuthError(msg){
   if(msg.includes("Password should be at least")) return "A senha deve ter pelo menos 6 caracteres.";
   const waitMatch = msg.match(/after (\d+) seconds?/i);
   if(waitMatch) return `Por segurança, aguarde ${waitMatch[1]} segundos antes de tentar de novo.`;
+  if(isNetworkErrorMsg(msg)) return "Não foi possível conectar ao servidor. Verifique sua internet e tente novamente.";
   return msg;
+}
+// "Failed to fetch" (Chrome/Edge), "Load failed" (Safari), "NetworkError..." (Firefox)
+function isNetworkErrorMsg(msg){
+  return /failed to fetch|load failed|networkerror|network request failed/i.test(msg||"");
 }
 
 function renderAuth(mode){
@@ -377,7 +397,13 @@ function renderAuth(mode){
       if(error){ errEl.textContent=translateAuthError(error.message); errEl.style.display="block"; return; }
       renderCheckEmail(email);
     } else {
-      const { data, error } = await supa.auth.signInWithPassword({ email, password:pass });
+      let res = await supa.auth.signInWithPassword({ email, password:pass });
+      // Falha de rede costuma ser passageira: tenta mais uma vez antes de avisar.
+      if(res.error && isNetworkErrorMsg(res.error.message)){
+        await new Promise(r=>setTimeout(r,1000));
+        res = await supa.auth.signInWithPassword({ email, password:pass });
+      }
+      const { data, error } = res;
       btn.disabled=false;
       if(error){ errEl.textContent=translateAuthError(error.message); errEl.style.display="block"; return; }
       authUser = data.user;
