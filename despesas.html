@@ -52,7 +52,7 @@ main{max-width:640px;margin:0 auto;padding:28px 20px 60px;}
 .line input.amount{width:92px;padding:6px 2px;border:none;border-bottom:1px solid var(--line);background:transparent;color:var(--text);text-align:right;font-family:"Fraunces",serif;font-size:16px;}
 .line input.amount::placeholder{color:var(--muted);opacity:.6;}
 .line input.amount:focus{outline:none;border-bottom-color:var(--brass);}
-.paidbox{appearance:none;-webkit-appearance:none;width:20px;height:20px;flex:none;margin:0;border:1.5px solid var(--muted);border-radius:4px;background:transparent;cursor:pointer;position:relative;}
+.paidbox{margin-left:0;appearance:none;-webkit-appearance:none;width:20px;height:20px;flex:none;margin:0;border:1.5px solid var(--muted);border-radius:4px;background:transparent;cursor:pointer;position:relative;}
 .paidbox:checked{background:var(--brass);border-color:var(--brass);}
 .paidbox:checked::after{content:"";position:absolute;left:6px;top:2px;width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg);}
 .paidbox:focus-visible{outline:2px solid var(--brass);outline-offset:2px;}
@@ -60,7 +60,10 @@ main{max-width:640px;margin:0 auto;padding:28px 20px 60px;}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);background:var(--text);color:var(--paper);padding:12px 20px;border-radius:6px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:80;max-width:90vw;text-align:center;white-space:nowrap;}
 .toast.show{opacity:1;transform:translate(-50%,0);}
 .toast.err{background:var(--danger);color:#fff;}
-.remove{background:none;border:none;color:var(--muted);font-size:18px;line-height:1;cursor:pointer;padding:2px 4px;}
+.ledger-head{display:flex;align-items:baseline;margin:0 0 14px;}
+.ledger-head h2{flex:1;margin:0!important;}
+.paidhead{width:20px;display:flex;justify-content:center;white-space:nowrap;font-size:14px;font-style:italic;color:var(--muted);margin-right:36px;}
+.remove{background:none;width:24px;text-align:center;border:none;color:var(--muted);font-size:18px;line-height:1;cursor:pointer;padding:2px 4px;}
 .remove:hover{color:var(--danger);}
 .total-line{display:flex;justify-content:space-between;padding:16px 0 0;font-size:19px;}
 .total-line .num{color:var(--brass-deep);}
@@ -828,7 +831,7 @@ async function renderDashboard(pendingValues){
     ${monthPickerHTML("monthPick", curMonth, "mês em edição")}
   </div>
   <div class="block">
-    <h2>despesas de ${monthLabel(curMonth)}</h2>
+    <div class="ledger-head"><h2>despesas de ${monthLabel(curMonth)}</h2><span class="paidhead">Pago</span></div>
     <div class="ledger" id="rows"></div>
     <div class="total-line"><span>Total</span><span class="num" id="totalVal">R$ 0,00</span></div>
     <div class="addline">
@@ -891,10 +894,10 @@ async function renderDashboard(pendingValues){
     const instLabel = categoryInstallmentLabel(c, curMonth);
     const isPaid = !!monthPaid[c.id];
     const div=document.createElement("div"); div.className="line"+(isPaid?" paid":"");
-    div.innerHTML = `<input type="checkbox" class="paidbox" data-paid="${c.id}" title="Marcar como pago" aria-label="Marcar ${escapeHtml(c.name)} como pago"${isPaid?" checked":""}>
-      <span class="name">${escapeHtml(c.name)}${instLabel?`<span class="inst-badge">(${instLabel})</span>`:""}</span>
+    div.innerHTML = `<span class="name">${escapeHtml(c.name)}${instLabel?`<span class="inst-badge">(${instLabel})</span>`:""}</span>
       <span class="curr">R$</span>
       <input class="amount" type="text" inputmode="decimal" placeholder="0,00" data-id="${c.id}" value="${displayVal}">
+      <input type="checkbox" class="paidbox" data-paid="${c.id}" title="Marcar como pago" aria-label="Marcar ${escapeHtml(c.name)} como pago"${isPaid?" checked":""}>
       <button class="remove" data-del="${c.id}" title="Remover">×</button>`;
     rows.appendChild(div);
   });
