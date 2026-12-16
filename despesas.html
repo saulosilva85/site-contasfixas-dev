@@ -52,6 +52,11 @@ main{max-width:640px;margin:0 auto;padding:28px 20px 60px;}
 .line input.amount{width:92px;padding:6px 2px;border:none;border-bottom:1px solid var(--line);background:transparent;color:var(--text);text-align:right;font-family:"Fraunces",serif;font-size:16px;}
 .line input.amount::placeholder{color:var(--muted);opacity:.6;}
 .line input.amount:focus{outline:none;border-bottom-color:var(--brass);}
+.paidbox{appearance:none;-webkit-appearance:none;width:20px;height:20px;flex:none;margin:0;border:1.5px solid var(--muted);border-radius:4px;background:transparent;cursor:pointer;position:relative;}
+.paidbox:checked{background:var(--brass);border-color:var(--brass);}
+.paidbox:checked::after{content:"";position:absolute;left:6px;top:2px;width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg);}
+.paidbox:focus-visible{outline:2px solid var(--brass);outline-offset:2px;}
+.line.paid .name{opacity:.55;}
 .remove{background:none;border:none;color:var(--muted);font-size:18px;line-height:1;cursor:pointer;padding:2px 4px;}
 .remove:hover{color:var(--danger);}
 .total-line{display:flex;justify-content:space-between;padding:16px 0 0;font-size:19px;}
@@ -299,6 +304,7 @@ let authUser=null, profile=null, categories=[], entries=[], curMonth=monthKey(ne
 function app(){ return document.getElementById("app"); }
 function who(html){ document.getElementById("whoami").innerHTML = html; }
 function entriesForMonth(k){ const m={}; entries.filter(e=>e.month_key===k).forEach(e=> m[e.category_id]=Number(e.amount)); return m; }
+function paidForMonth(k){ const m={}; entries.filter(e=>e.month_key===k).forEach(e=> m[e.category_id]=!!e.paid); return m; }
 function totalForMonth(k){ return entries.filter(e=>e.month_key===k).reduce((s,e)=>s+Number(e.amount),0); }
 
 async function init(){
@@ -336,7 +342,7 @@ function renderConnectionError(){
 async function loadData(){
   const [{data:cats},{data:ents}] = await Promise.all([
     supa.from("categories").select("*").eq("user_id",authUser.id).order("created_at"),
-    supa.from("month_entries").select("month_key,category_id,amount").eq("user_id",authUser.id)
+    supa.from("month_entries").select("month_key,category_id,amount,paid").eq("user_id",authUser.id)
   ]);
   categories = cats||[]; entries = ents||[];
 }
@@ -863,6 +869,7 @@ async function renderDashboard(pendingValues){
   };
 
   const monthValues = entriesForMonth(curMonth);
+  const monthPaid = paidForMonth(curMonth);
   const rows=document.getElementById("rows");
   rows.innerHTML="";
   const activeCats = categories.filter(c=>categoryActiveInMonth(c,curMonth));
@@ -870,10 +877,12 @@ async function renderDashboard(pendingValues){
     const pendingVal = pendingValues && Object.prototype.hasOwnProperty.call(pendingValues, c.id) ? pendingValues[c.id] : null;
     const displayVal = pendingVal !== null ? pendingVal : (monthValues[c.id] ? formatAmount(monthValues[c.id]) : '');
     const instLabel = categoryInstallmentLabel(c, curMonth);
-    const div=document.createElement("div"); div.className="line";
+    const isPaid = !!monthPaid[c.id];
+    const div=document.createElement("div"); div.className="line"+(isPaid?" paid":"");
     div.innerHTML = `<span class="name">${escapeHtml(c.name)}${instLabel?`<span class="inst-badge">(${instLabel})</span>`:""}</span>
       <span class="curr">R$</span>
       <input class="amount" type="text" inputmode="decimal" placeholder="0,00" data-id="${c.id}" value="${displayVal}">
+      <input type="checkbox" class="paidbox" data-paid="${c.id}" title="Marcar como pago" aria-label="Marcar ${escapeHtml(c.name)} como pago"${isPaid?" checked":""}>
       <button class="remove" data-del="${c.id}" title="Remover">×</button>`;
     rows.appendChild(div);
   });
@@ -886,6 +895,18 @@ async function renderDashboard(pendingValues){
     i.oninput = recalcTotal;
     i.onblur = ()=>{ if(i.value.trim()==="") return; i.value = formatAmount(parseBRL(i.value)); };
     i.onfocus = ()=>{ i.select(); };
+  });
+  rows.querySelectorAll("input.paidbox").forEach(cb=> cb.onchange = async ()=>{
+    const id = cb.dataset.paid, paid = cb.checked;
+    const line = cb.closest(".line");
+    const input = rows.querySelector(`input[data-id="${id}"]`);
+    line.classList.toggle("paid", paid);
+    const { error } = await supa.from("month_entries").upsert(
+      [{ user_id:authUser.id, month_key:curMonth, category_id:id, amount:parseBRL(input.value), paid }],
+      { onConflict:"user_id,month_key,category_id" });
+    if(error){ cb.checked=!paid; line.classList.toggle("paid", !paid); alert("Não foi possível salvar. Verifique sua internet e tente de novo."); return; }
+    await loadData();
+    renderCompDashboard();
   });
   rows.querySelectorAll("button[data-del]").forEach(b=> b.onclick = async ()=>{
     const pending=getUnsavedValues();
@@ -900,7 +921,7 @@ async function renderDashboard(pendingValues){
     const btn=document.getElementById("save"); btn.disabled=true;
     const rowsToSave = activeCats.map(c=>{
       const input = rows.querySelector(`input[data-id="${c.id}"]`);
-      return { user_id:authUser.id, month_key:curMonth, category_id:c.id, amount: parseBRL(input.value) };
+      return { user_id:authUser.id, month_key:curMonth, category_id:c.id, amount: parseBRL(input.value), paid: !!rows.querySelector(`input[data-paid="${c.id}"]`).checked };
     });
     await supa.from("month_entries").upsert(rowsToSave, { onConflict:"user_id,month_key,category_id" });
     await loadData();
