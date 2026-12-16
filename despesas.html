@@ -57,6 +57,9 @@ main{max-width:640px;margin:0 auto;padding:28px 20px 60px;}
 .paidbox:checked::after{content:"";position:absolute;left:6px;top:2px;width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg);}
 .paidbox:focus-visible{outline:2px solid var(--brass);outline-offset:2px;}
 .line.paid .name{opacity:.55;}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);background:var(--text);color:var(--paper);padding:12px 20px;border-radius:6px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:80;max-width:90vw;text-align:center;white-space:nowrap;}
+.toast.show{opacity:1;transform:translate(-50%,0);}
+.toast.err{background:var(--danger);color:#fff;}
 .remove{background:none;border:none;color:var(--muted);font-size:18px;line-height:1;cursor:pointer;padding:2px 4px;}
 .remove:hover{color:var(--danger);}
 .total-line{display:flex;justify-content:space-between;padding:16px 0 0;font-size:19px;}
@@ -809,6 +812,15 @@ function getUnsavedValues(){
   return map;
 }
 
+let toastTimer=null;
+function showToast(msg, isErr){
+  let t=document.getElementById("toast");
+  if(!t){ t=document.createElement("div"); t.id="toast"; t.className="toast"; t.setAttribute("role","status"); document.body.appendChild(t); }
+  t.textContent=msg; t.classList.toggle("err", !!isErr);
+  void t.offsetWidth; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"), 2600);
+}
+
 async function renderDashboard(pendingValues){
   app().innerHTML = `
   <div class="block">
@@ -879,10 +891,10 @@ async function renderDashboard(pendingValues){
     const instLabel = categoryInstallmentLabel(c, curMonth);
     const isPaid = !!monthPaid[c.id];
     const div=document.createElement("div"); div.className="line"+(isPaid?" paid":"");
-    div.innerHTML = `<span class="name">${escapeHtml(c.name)}${instLabel?`<span class="inst-badge">(${instLabel})</span>`:""}</span>
+    div.innerHTML = `<input type="checkbox" class="paidbox" data-paid="${c.id}" title="Marcar como pago" aria-label="Marcar ${escapeHtml(c.name)} como pago"${isPaid?" checked":""}>
+      <span class="name">${escapeHtml(c.name)}${instLabel?`<span class="inst-badge">(${instLabel})</span>`:""}</span>
       <span class="curr">R$</span>
       <input class="amount" type="text" inputmode="decimal" placeholder="0,00" data-id="${c.id}" value="${displayVal}">
-      <input type="checkbox" class="paidbox" data-paid="${c.id}" title="Marcar como pago" aria-label="Marcar ${escapeHtml(c.name)} como pago"${isPaid?" checked":""}>
       <button class="remove" data-del="${c.id}" title="Remover">×</button>`;
     rows.appendChild(div);
   });
@@ -923,10 +935,12 @@ async function renderDashboard(pendingValues){
       const input = rows.querySelector(`input[data-id="${c.id}"]`);
       return { user_id:authUser.id, month_key:curMonth, category_id:c.id, amount: parseBRL(input.value), paid: !!rows.querySelector(`input[data-paid="${c.id}"]`).checked };
     });
-    await supa.from("month_entries").upsert(rowsToSave, { onConflict:"user_id,month_key,category_id" });
+    const { error: saveErr } = await supa.from("month_entries").upsert(rowsToSave, { onConflict:"user_id,month_key,category_id" });
+    if(saveErr){ btn.disabled=false; showToast("Não foi possível salvar. Verifique sua internet e tente de novo.", true); return; }
     await loadData();
     btn.disabled=false;
     await renderCompDashboard();
+    showToast("Mês salvo com sucesso ✓");
   };
   await renderCompDashboard();
 }
